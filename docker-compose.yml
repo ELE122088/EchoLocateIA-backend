@@ -1,0 +1,56 @@
+services:
+
+  backend_api:
+    build: .
+    container_name: echolocate_django
+    command: >
+      sh -c "echo 'Esperando MySQL...' &&
+             while ! nc -z database_cloud 3306; do sleep 1; done &&
+             echo 'MySQL listo!' &&
+             python manage.py migrate &&
+             python manage.py runserver 0.0.0.0:8000"
+    volumes:
+      - ./app:/app
+    ports:
+      - "8000:8000"
+    environment:
+      - DB_NAME=echolocate_db
+      - DB_USER=echolocate_user
+      - DB_PASSWORD=echolocate_pass
+      - DB_HOST=database_cloud
+      - DB_PORT=3306
+    depends_on:
+      database_cloud:
+        condition: service_healthy
+    restart: always
+    networks:
+      - echolocate_network
+
+  database_cloud:
+    image: mysql:8.0
+    container_name: echolocate_mysql
+    environment:
+      - MYSQL_DATABASE=echolocate_db
+      - MYSQL_USER=echolocate_user
+      - MYSQL_PASSWORD=echolocate_pass
+      - MYSQL_ROOT_PASSWORD=root_pass
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    restart: always
+    networks:
+      - echolocate_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "echolocate_user", "-pecholocate_pass"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+networks:
+  echolocate_network:
+    driver: bridge
+
+volumes:
+  mysql_data:
